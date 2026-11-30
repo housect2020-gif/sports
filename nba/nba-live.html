@@ -342,6 +342,11 @@
        status badge, table, footer text incl. the date) stays exactly
        as shown on screen. */
     .no-print{ display:none !important; }
+    #archBody .verdict-row button{ display:none !important; }
+    #archBody tr.day-head{ break-after:avoid; page-break-after:avoid; }
+    #archBody.alldays{ font-size:8.5px; }
+    #archBody.alldays td{ padding-top:1px; padding-bottom:1px; }
+    #archBody.alldays tr.spacer-row td{ height:3px; padding:0; }
     body{ background:#fff; margin:0; }
     .sheet-scroll{ border:none; overflow:visible; }
     table{ min-width:0 !important; }
@@ -382,6 +387,7 @@
   <div class="no-print" id="dayBar" style="display:none;margin:8px 0;font-size:13px;">
     <label for="dayPick" style="font-weight:600;">Day:</label>
     <select id="dayPick" style="padding:4px 8px;font-size:13px;"><option value="">Today (live)</option></select>
+    <button type="button" id="allDaysBtn" class="refresh" style="margin-left:10px;padding:3px 10px;font-size:12px" title="Loads every saved day and opens the print dialog; choose Save as PDF">All days → PDF</button>
     <span id="dayNote" style="margin-left:8px;color:#5f6368;"></span>
   </div>
 
@@ -2844,6 +2850,40 @@ setTimeout(backfillHistory, 25000);
     try{ if(window.NBALab){ const l = await window.NBALab.load(); if(l){ const first = !window.__lab; window.__lab = l; if(first && typeof fetchScores === "function") fetchScores(); } } }catch(e){}
   }
   setTimeout(go, 3000); setInterval(go, 10 * 60 * 1000);
+})();
+
+
+// ---------- One PDF with every saved day ----------
+(function(){
+  const btn = document.getElementById("allDaysBtn"); if(!btn) return;
+  let restoring = false;
+  window.addEventListener("afterprint", () => { if(restoring){ restoring = false; document.title = oldTitle; $("archBody").classList.remove("alldays"); showDay(); } });
+  let oldTitle = document.title;
+  btn.onclick = async () => {
+    const days = Array.from($("dayPick").options).map(o => o.value).filter(Boolean).sort();   // oldest first
+    if(!days.length){ $("dayNote").textContent = "No saved days yet."; return; }
+    btn.disabled = true; oldTitle = document.title;
+    const parts = []; let games = 0;
+    try{
+      for(let i = 0; i < days.length; i++){
+        const day = days[i];
+        $("dayNote").textContent = `Loading ${day} (${i + 1} of ${days.length})…`;
+        let last = null;
+        await showDayCommon(day, r => { if(r && r.html != null) last = r; }, () => true);
+        if(last && last.n){ games += last.n; parts.push(`<tr class="day-head"><td colspan="14" style="background:#1d428a;color:#fff;font-weight:700;font-size:13px;padding:4px 8px;text-align:left">${day} — ${last.n} game${last.n === 1 ? "" : "s"}</td></tr>` + last.html); }
+      }
+      if(!parts.length){ $("dayNote").textContent = "Nothing to export."; btn.disabled = false; return; }
+      $("archBody").innerHTML = parts.join("");
+      $("archBody").classList.add("alldays");
+      $("gamesBody").style.display = "none"; $("archBody").style.display = "";
+      enableArchiveCells($("archBody"));
+      document.title = `NBA completed games ${days[0]} to ${days[days.length - 1]}`;
+      $("dayNote").textContent = `${games} games from ${days.length} days ready. In the print window choose “Save as PDF” (landscape).`;
+      restoring = true;
+      setTimeout(() => window.print(), 300);
+    }catch(e){ $("dayNote").textContent = "Could not build the PDF: " + (e.message || e); }
+    btn.disabled = false;
+  };
 })();
 
 // Expand / collapse the Details of every game at once (works on the live sheet and on a saved day).
