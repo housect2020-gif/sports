@@ -336,6 +336,23 @@
     color:#3c4043;
   }
 
+
+  /* "All days -> PDF": one wide, very tall page, a Day column on the left */
+  body.alldays-mode{ background:#fff; }
+  body.alldays-mode .wrap{ max-width:none; margin:0; padding:8px 10px; }
+  body.alldays-mode .topbar, body.alldays-mode .status, body.alldays-mode #banner, body.alldays-mode #dayBar,
+  body.alldays-mode #expandBar, body.alldays-mode #histPanel, body.alldays-mode .footer, body.alldays-mode #versionLine,
+  body.alldays-mode #debugLog, body.alldays-mode #cloudBar, body.alldays-mode .verdict-row button{ display:none !important; }
+  body.alldays-mode .sheet-scroll{ overflow:visible; border:none; }
+  body.alldays-mode table{ width:var(--ad-w,1500px); min-width:0 !important; font-size:11px; table-layout:fixed; }
+  body.alldays-mode td.daycell{ width:34px; background:#1d428a; color:#fff; font-weight:700; font-size:13px; text-align:center; vertical-align:middle; padding:0; border-bottom:4px solid #fff; }
+  body.alldays-mode td.daycell.alt{ background:#4a74c9; }
+  body.alldays-mode td.daycell div{ writing-mode:vertical-rl; margin:0 auto; white-space:nowrap; letter-spacing:.5px; }
+  body.alldays-mode .daycolh{ width:34px; font-weight:700; font-size:10px; text-align:center; background:#e8edf7; }
+  body.alldays-mode #allTitle{ font-size:18px; font-weight:800; margin:2px 0 8px; color:#1d428a; }
+  @media print{
+    body.alldays-mode tr{ break-inside:avoid; page-break-inside:avoid; }
+  }
   @media print{
     /* Buttons, the debug fetch-attempt log, and the "click to refresh"
        hint don't belong in a static export — everything else (title,
@@ -343,10 +360,6 @@
        as shown on screen. */
     .no-print{ display:none !important; }
     #archBody .verdict-row button{ display:none !important; }
-    #archBody tr.day-head{ break-after:avoid; page-break-after:avoid; }
-    #archBody.alldays{ font-size:8.5px; }
-    #archBody.alldays td{ padding-top:1px; padding-bottom:1px; }
-    #archBody.alldays tr.spacer-row td{ height:3px; padding:0; }
     body{ background:#fff; margin:0; }
     .sheet-scroll{ border:none; overflow:visible; }
     table{ min-width:0 !important; }
@@ -2853,12 +2866,17 @@ setTimeout(backfillHistory, 25000);
 })();
 
 
-// ---------- One PDF with every saved day ----------
+// ---------- One PDF with every saved day: one wide, very tall page, Day column on the left ----------
 (function(){
   const btn = document.getElementById("allDaysBtn"); if(!btn) return;
-  let restoring = false;
-  window.addEventListener("afterprint", () => { if(restoring){ restoring = false; document.title = oldTitle; $("archBody").classList.remove("alldays"); showDay(); } });
-  let oldTitle = document.title;
+  let active = false, oldTitle = document.title;
+  function cleanup(){
+    if(!active) return; active = false;
+    document.body.classList.remove("alldays-mode");
+    document.querySelectorAll(".daycolh, col.daycolg, #allTitle, #allPageStyle").forEach(x => x.remove());
+    document.title = oldTitle; showDay();
+  }
+  window.addEventListener("afterprint", cleanup);
   btn.onclick = async () => {
     const days = Array.from($("dayPick").options).map(o => o.value).filter(Boolean).sort();   // oldest first
     if(!days.length){ $("dayNote").textContent = "No saved days yet."; return; }
@@ -2870,18 +2888,38 @@ setTimeout(backfillHistory, 25000);
         $("dayNote").textContent = `Loading ${day} (${i + 1} of ${days.length})…`;
         let last = null;
         await showDayCommon(day, r => { if(r && r.html != null) last = r; }, () => true);
-        if(last && last.n){ games += last.n; parts.push(`<tr class="day-head"><td colspan="14" style="background:#1d428a;color:#fff;font-weight:700;font-size:13px;padding:4px 8px;text-align:left">${day} — ${last.n} game${last.n === 1 ? "" : "s"}</td></tr>` + last.html); }
+        if(last && last.n){
+          games += last.n;
+          const tb = document.createElement("tbody"); tb.innerHTML = last.html;
+          const rows = Array.from(tb.rows); if(!rows.length) continue;
+          const td = document.createElement("td");
+          td.className = "daycell" + (parts.length % 2 ? " alt" : ""); td.rowSpan = rows.length;
+          td.innerHTML = `<div>${day} · ${last.n} game${last.n === 1 ? "" : "s"}</div>`;
+          rows[0].insertBefore(td, rows[0].firstChild);
+          parts.push(tb.innerHTML);
+        }
       }
       if(!parts.length){ $("dayNote").textContent = "Nothing to export."; btn.disabled = false; return; }
       $("archBody").innerHTML = parts.join("");
-      $("archBody").classList.add("alldays");
       $("gamesBody").style.display = "none"; $("archBody").style.display = "";
       enableArchiveCells($("archBody"));
+      active = true;
+      [["colheadRow", "th", ""], ["hdrRow", "td", "Day"]].forEach(([id, tag, txt]) => { const tr = document.getElementById(id); if(!tr) return; const c = document.createElement(tag); c.className = "daycolh"; c.textContent = txt; tr.insertBefore(c, tr.firstChild); });
+      const cg = document.getElementById("mainColgroup"); if(cg){ const c = document.createElement("col"); c.className = "daycolg"; c.style.width = "34px"; cg.insertBefore(c, cg.firstChild); }
+      const ttl = document.createElement("div"); ttl.id = "allTitle";
+      ttl.textContent = `NBA completed games · ${days[0]} to ${days[days.length - 1]} · ${games} games`;
+      document.querySelector(".sheet-scroll").parentNode.insertBefore(ttl, document.querySelector(".sheet-scroll"));
+      document.body.classList.add("alldays-mode");
       document.title = `NBA completed games ${days[0]} to ${days[days.length - 1]}`;
-      $("dayNote").textContent = `${games} games from ${days.length} days ready. In the print window choose “Save as PDF” (landscape).`;
-      restoring = true;
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      // measure the page exactly as it will print, then make the paper that size
+      const W = 1500 + 20, H = Math.ceil(document.documentElement.scrollHeight) + 30;
+      const st = document.createElement("style"); st.id = "allPageStyle";
+      st.textContent = `@page{ size:${W}px ${Math.min(H, 18000)}px; margin:0; }`;
+      document.head.appendChild(st);
+      $("dayNote").textContent = "";
       setTimeout(() => window.print(), 300);
-    }catch(e){ $("dayNote").textContent = "Could not build the PDF: " + (e.message || e); }
+    }catch(e){ cleanup(); $("dayNote").textContent = "Could not build the PDF: " + (e.message || e); }
     btn.disabled = false;
   };
 })();
