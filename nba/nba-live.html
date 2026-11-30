@@ -2878,7 +2878,7 @@ setTimeout(backfillHistory, 25000);
   }
   window.addEventListener("afterprint", cleanup);
   btn.onclick = async () => {
-    const days = Array.from($("dayPick").options).map(o => o.value).filter(Boolean).sort();   // oldest first
+    const days = Array.from($("dayPick").options).map(o => o.value).filter(Boolean).sort().reverse();   // newest first
     if(!days.length){ $("dayNote").textContent = "No saved days yet."; return; }
     btn.disabled = true; oldTitle = document.title;
     const parts = []; let games = 0;
@@ -2907,10 +2907,10 @@ setTimeout(backfillHistory, 25000);
       [["colheadRow", "th", ""], ["hdrRow", "td", "Day"]].forEach(([id, tag, txt]) => { const tr = document.getElementById(id); if(!tr) return; const c = document.createElement(tag); c.className = "daycolh"; c.textContent = txt; tr.insertBefore(c, tr.firstChild); });
       const cg = document.getElementById("mainColgroup"); if(cg){ const c = document.createElement("col"); c.className = "daycolg"; c.style.width = "34px"; cg.insertBefore(c, cg.firstChild); }
       const ttl = document.createElement("div"); ttl.id = "allTitle";
-      ttl.textContent = `NBA completed games · ${days[0]} to ${days[days.length - 1]} · ${games} games`;
+      ttl.textContent = `NBA completed games · ${days[days.length - 1]} to ${days[0]} · ${games} games (newest first)`;
       document.querySelector(".sheet-scroll").parentNode.insertBefore(ttl, document.querySelector(".sheet-scroll"));
       document.body.classList.add("alldays-mode");
-      document.title = `NBA completed games ${days[0]} to ${days[days.length - 1]}`;
+      document.title = `NBA completed games ${days[days.length - 1]} to ${days[0]}`;
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       // measure the page exactly as it will print, then make the paper that size
       const W = 1500 + 20, H = Math.ceil(document.documentElement.scrollHeight) + 30;
